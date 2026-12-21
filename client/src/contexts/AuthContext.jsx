@@ -174,6 +174,8 @@ export function AuthProvider({ children }) {
     if (data?.session && data?.user) {
       clearAllEmailSessionVerified();
       setIsEmailCodeVerified(false);
+      const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' });
+      if (signOutError) throw signOutError;
       await sendLoginVerificationCode(email);
     }
 
@@ -183,12 +185,18 @@ export function AuthProvider({ children }) {
   const signIn = async ({ email, password, rememberMe = getRememberMePreference() }) => {
     if (!supabase) throw new Error('Supabase is not configured.');
     saveRememberMePreference(rememberMe, email);
-    // Require fresh 2nd-factor email verification code after password sign-in
+    // Never expose the password session before the email verification step.
     clearAllEmailSessionVerified();
     setIsEmailCodeVerified(false);
 
     const { data, error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) throw error;
+
+    const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' });
+    if (signOutError) {
+      await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
+      throw signOutError;
+    }
 
     await sendLoginVerificationCode(email);
     return data;

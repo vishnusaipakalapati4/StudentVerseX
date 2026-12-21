@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../app.js';
+import { decodeVerifiedJwtClaims, hasEmailOtpProof } from '../middleware/auth.js';
 
 async function withServer(fn) {
   const app = createApp();
@@ -70,4 +71,19 @@ test('Rejects disallowed CORS origins with 403 and unknown routes with 404', asy
     const nfBody = await notFoundRes.json();
     assert.equal(nfBody.code, 'NOT_FOUND');
   });
+});
+
+test('Email OTP authentication proof rejects password-only sessions', () => {
+  const encode = (value) =>
+    Buffer.from(JSON.stringify(value))
+      .toString('base64')
+      .replace(/=/g, '')
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_');
+
+  const passwordToken = `header.${encode({ amr: [{ method: 'password', timestamp: 1 }] })}.signature`;
+  const otpToken = `header.${encode({ amr: [{ method: 'otp', timestamp: 1 }] })}.signature`;
+
+  assert.equal(hasEmailOtpProof(decodeVerifiedJwtClaims(passwordToken)), false);
+  assert.equal(hasEmailOtpProof(decodeVerifiedJwtClaims(otpToken)), true);
 });
